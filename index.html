@@ -2395,7 +2395,18 @@
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'voyage-2027';
+        const customFirebaseConfig = {
+            apiKey: "AIzaSyCIYFYmf4y3q7NYb1nyyDseu9fMDRyGHUs",
+            authDomain: "voyage-2027.firebaseapp.com",
+            databaseURL: "https://voyage-2027-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "voyage-2027",
+            storageBucket: "voyage-2027.firebasestorage.app",
+            messagingSenderId: "284122029314",
+            appId: "1:284122029314:web:2aebe491de1161aa94b61b",
+            measurementId: "G-X4V2C77CZC"
+        };
+
         let db = null;
         let auth = null;
         let currentCloudUser = null;
@@ -2404,12 +2415,9 @@
             const statusEl = document.getElementById('cloudStatusText');
             const uidEl = document.getElementById('cloudUserIdText');
             try {
-                if (typeof __firebase_config === 'undefined') {
-                    if (statusEl) statusEl.textContent = 'Cloud config not detected in this environment.';
-                    if (uidEl) uidEl.textContent = 'Unavailable';
-                    return;
-                }
-                const firebaseConfig = JSON.parse(__firebase_config);
+                const firebaseConfig = typeof __firebase_config !== 'undefined'
+                    ? JSON.parse(__firebase_config)
+                    : customFirebaseConfig;
                 const app = initializeApp(firebaseConfig);
                 db = getFirestore(app);
                 auth = getAuth(app);
@@ -2422,11 +2430,11 @@
                     currentCloudUser = cred.user;
                 }
 
-                if (statusEl) statusEl.textContent = 'Connected and ready to sync across devices.';
+                if (statusEl) statusEl.textContent = 'Connected to Voyage 2027 Cloud!';
                 if (uidEl) uidEl.textContent = currentCloudUser?.uid || 'Unknown';
             } catch (err) {
                 console.error('Cloud sync init error:', err);
-                if (statusEl) statusEl.textContent = 'Could not connect to cloud storage.';
+                if (statusEl) statusEl.textContent = 'Could not connect. Ensure Anonymous Auth is enabled in Firebase.';
                 if (uidEl) uidEl.textContent = 'Offline';
             }
         }
