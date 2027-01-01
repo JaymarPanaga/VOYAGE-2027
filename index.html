@@ -326,6 +326,12 @@
                     <span>Export</span>
                 </button>
 
+                <!-- Cloud Sync Button -->
+                <button onclick="openCloudModal()" title="Cloud Sync" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors">
+                    <i class="fa-solid fa-cloud text-[11px]"></i>
+                    <span class="hidden md:inline">Cloud Sync</span>
+                </button>
+
                 <!-- New Trip Button -->
                 <button onclick="openTripModal()" class="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-teal-800 hover:bg-teal-900 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs font-semibold shadow-sm transition-all active:scale-[0.98]">
                     <i class="fa-solid fa-plus text-[10px]"></i>
@@ -854,6 +860,43 @@
                     <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm">Save Expense</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Modal: Cloud Sync (Pull / Upload) -->
+    <div id="cloudModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-5 animate-modal-pop">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3">
+                    <div class="w-11 h-11 shrink-0 rounded-2xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-lg">Cloud Sync</h3>
+                        <p id="cloudStatusText" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Checking cloud connection...</p>
+                    </div>
+                </div>
+                <button onclick="closeCloudModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Your Cloud Sync ID</p>
+                <p id="cloudUserIdText" class="text-xs font-mono text-slate-700 dark:text-slate-200 break-all">Connecting...</p>
+                <p id="cloudLastSyncText" class="text-[11px] text-slate-400 pt-1">Last synced: Not yet</p>
+            </div>
+
+            <div class="space-y-2.5">
+                <button id="btnUploadCloud" onclick="uploadToCloud()" class="w-full py-3 px-4 rounded-xl bg-teal-800 hover:bg-teal-900 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-semibold flex items-center justify-between transition-colors btn-press">
+                    <span class="flex items-center gap-2"><i class="fa-solid fa-cloud-arrow-up"></i> Upload to Cloud</span>
+                    <i class="fa-solid fa-chevron-right text-xs opacity-75"></i>
+                </button>
+                <button id="btnPullCloud" onclick="pullFromCloud()" class="w-full py-3 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center justify-between transition-colors btn-press">
+                    <span class="flex items-center gap-2"><i class="fa-solid fa-cloud-arrow-down"></i> Pull from Cloud</span>
+                    <i class="fa-solid fa-chevron-right text-xs opacity-75"></i>
+                </button>
+            </div>
         </div>
     </div>
 
@@ -2344,6 +2387,135 @@
             renderAll();
             initAuthGate();
         });
+    </script>
+
+    <!-- Firebase Cloud Sync Module -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        let db = null;
+        let auth = null;
+        let currentCloudUser = null;
+
+        async function initCloudSync() {
+            const statusEl = document.getElementById('cloudStatusText');
+            const uidEl = document.getElementById('cloudUserIdText');
+            try {
+                if (typeof __firebase_config === 'undefined') {
+                    if (statusEl) statusEl.textContent = 'Cloud config not detected in this environment.';
+                    if (uidEl) uidEl.textContent = 'Unavailable';
+                    return;
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentCloudUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentCloudUser = cred.user;
+                }
+
+                if (statusEl) statusEl.textContent = 'Connected and ready to sync across devices.';
+                if (uidEl) uidEl.textContent = currentCloudUser?.uid || 'Unknown';
+            } catch (err) {
+                console.error('Cloud sync init error:', err);
+                if (statusEl) statusEl.textContent = 'Could not connect to cloud storage.';
+                if (uidEl) uidEl.textContent = 'Offline';
+            }
+        }
+
+        function getUserSyncDocRef() {
+            if (!db || !currentCloudUser) return null;
+            // Strict private user path: /artifacts/{appId}/users/{userId}/voyageData/main
+            return doc(db, 'artifacts', appId, 'users', currentCloudUser.uid, 'voyageData', 'main');
+        }
+
+        window.openCloudModal = function () {
+            const modal = document.getElementById('cloudModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeCloudModal = function () {
+            const modal = document.getElementById('cloudModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.uploadToCloud = async function () {
+            if (!currentCloudUser || !db) {
+                showToast('Cloud not connected yet.');
+                return;
+            }
+            const statusEl = document.getElementById('cloudStatusText');
+            const lastEl = document.getElementById('cloudLastSyncText');
+            try {
+                statusEl.textContent = 'Uploading your trips...';
+                const ref = getUserSyncDocRef();
+                const updatedAt = new Date().toISOString();
+                await setDoc(ref, {
+                    tripsJson: JSON.stringify(state.trips),
+                    currency: state.currency,
+                    updatedAt
+                });
+                lastEl.textContent = `Last synced: ${new Date(updatedAt).toLocaleString()}`;
+                statusEl.textContent = 'Upload complete! Your trips are safe in the cloud.';
+                showToast('Uploaded to cloud!');
+            } catch (err) {
+                console.error('Upload failed:', err);
+                statusEl.textContent = 'Upload failed. Please try again.';
+                showToast('Upload failed');
+            }
+        };
+
+        window.pullFromCloud = async function () {
+            if (!currentCloudUser || !db) {
+                showToast('Cloud not connected yet.');
+                return;
+            }
+            const statusEl = document.getElementById('cloudStatusText');
+            const lastEl = document.getElementById('cloudLastSyncText');
+            try {
+                statusEl.textContent = 'Pulling your trips from cloud...';
+                const ref = getUserSyncDocRef();
+                const snap = await getDoc(ref);
+                if (!snap.exists()) {
+                    statusEl.textContent = 'No cloud backup found yet. Upload first!';
+                    showToast('No cloud backup found');
+                    return;
+                }
+                const data = snap.data();
+                if (data.tripsJson) {
+                    state.trips = JSON.parse(data.tripsJson);
+                    state.activeTripId = state.trips[0]?.id || null;
+                    state.activeDayIndex = 0;
+                }
+                if (data.currency && CURRENCIES[data.currency]) {
+                    state.currency = data.currency;
+                    document.getElementById('currencySelect').value = state.currency;
+                    localStorage.setItem(CURRENCY_KEY, state.currency);
+                }
+                saveState();
+                renderAll();
+                const ts = data.updatedAt ? new Date(data.updatedAt).toLocaleString() : 'Unknown';
+                lastEl.textContent = `Last synced: ${ts}`;
+                statusEl.textContent = 'Successfully pulled your latest trips!';
+                showToast('Pulled from cloud!');
+            } catch (err) {
+                console.error('Pull failed:', err);
+                statusEl.textContent = 'Pull failed. Please try again.';
+                showToast('Pull failed');
+            }
+        };
+
+        initCloudSync();
     </script>
 </body>
 </html>
